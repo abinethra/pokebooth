@@ -75,11 +75,36 @@ export const POKEMON = [
   ["Audino", 531], ["Tandemaus", 924], ["Togepi", 175], ["Snorlax", 143], ["Gengar", 94], ["Charizard", 6],
 ].map(([name, id]) => ({ name, img: P(id) }));
 
+const SERIES = { sv: "Scarlet & Violet", swsh: "Sword & Shield", sm: "Sun & Moon" };
+
+async function getJson(url, ms = 8000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) throw new Error(r.status);
+    return await r.json();
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 export async function fetchCards(name) {
-  const q = encodeURIComponent(`name:"${name}"`);
-  const r = await fetch(`https://api.pokemontcg.io/v2/cards?q=${q}&pageSize=60&orderBy=-set.releaseDate&select=id,name,images,set`);
-  if (!r.ok) throw new Error("api");
-  return (await r.json()).data;
+  try {
+    const q = encodeURIComponent(`name:"${name}"`);
+    const j = await getJson(`https://api.pokemontcg.io/v2/cards?q=${q}&pageSize=60&orderBy=-set.releaseDate&select=id,name,images,set`);
+    if (j.data?.length) return j.data;
+  } catch {}
+  // backup source
+  const list = await getJson(`https://api.tcgdex.net/v2/en/cards?name=${encodeURIComponent(name)}`, 15000);
+  return list
+    .filter((c) => c.image)
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      images: { small: `${c.image}/low.png`, large: `${c.image}/high.png` },
+      set: { name: c.id, series: SERIES[c.id.match(/^[a-z]+/)?.[0]] },
+    }));
 }
 
 export const loadImg = (url) =>
